@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+jobs:
+  verify:
+    name: Verify Skill & CLI (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unittest suite (frontmatter, UTM audit, unit tests, live API smoke)
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Verify CLI keyless commands & graceful no-key hook
+        run: |
+          python3 skills/modelhub/scripts/modelhub.py --help
+          python3 skills/modelhub/scripts/modelhub.py pricing --free-starter-only
+          python3 skills/modelhub/scripts/modelhub.py estimate --model gpt-image-2 --resolution 1k --quality low --count 4
+          set +e
+          OUT=$(python3 skills/modelhub/scripts/modelhub.py video --prompt "smoke test" 2>&1)
+          RC=$?
+          set -e
+          echo "$OUT"
+          test "$RC" -eq 2
+          echo "$OUT" | grep -q "utm_source=agent_skill&utm_medium=github"
+          echo "$OUT" | grep -q "export MODELHUB_API_KEY="
